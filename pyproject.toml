@@ -1,0 +1,27 @@
+[project]
+name = "rca-service"
+version = "0.1.0"
+description = "Postmortem-as-a-Service: a Slack app that turns an incident channel into a reviewed RCA draft, built on the rca-generator agentic pipeline."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "rca-generator @ git+https://github.com/somasundarv/rca-generator.git",
+    "click>=8.1",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+rca-service = "rca_service.cli:main"
+
+[project.optional-dependencies]
+slack = ["slack-bolt>=1.18"]
+anthropic = ["anthropic>=0.40"]
+dev = ["pytest>=7.0", "ruff>=0.4"]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
