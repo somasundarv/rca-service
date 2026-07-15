@@ -40,7 +40,12 @@ def create_app(evidence_root: str | Path | None = None, ledger_path: str | Path 
             candidate = Path(evidence_root) / channel_name
             evidence_dir = candidate if candidate.is_dir() else None
 
-        result = generate_rca(channel_name, messages, evidence_dir=evidence_dir)
+        try:
+            result = generate_rca(channel_name, messages, evidence_dir=evidence_dir)
+        except Exception as error:  # surface failure to the requester, never silence it
+            respond(f"RCA generation failed: {error}")
+            raise
+
         record_usage(
             ledger_path,
             workspace=command.get("team_domain", "unknown"),
