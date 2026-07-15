@@ -6,6 +6,7 @@ Append-only file so a cron/billing job can aggregate without a database.
 
 from __future__ import annotations
 
+import fcntl
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,5 +34,10 @@ def record_usage(
     path = Path(ledger_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as handle:
-        handle.write(json.dumps(entry) + "\n")
+        # concurrent /rca runs append from separate threads/processes
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            handle.write(json.dumps(entry) + "\n")
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
     return entry

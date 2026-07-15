@@ -43,14 +43,19 @@ def build_client(model: str = "claude-sonnet-5") -> Any:
 
 
 def gather_evidence(
-    messages: list[dict[str, Any]], evidence_dir: str | Path | None
+    messages: list[dict[str, Any]],
+    evidence_dir: str | Path | None,
+    slack_evidence: Evidence | None = None,
 ) -> dict[str, Evidence]:
-    """Slack from the live channel; every other connector from files if present."""
+    """Slack from the live channel; every other connector from files if present.
+
+    `slack_evidence` lets the caller supply pre-built slack evidence (e.g. with
+    permalinks attached); otherwise it is derived from `messages`."""
     evidence: dict[str, Evidence] = {}
     directory = Path(evidence_dir) if evidence_dir else None
     for connector in REGISTRY:
         if connector.name == "slack":
-            evidence["slack"] = evidence_from_messages(messages)
+            evidence["slack"] = slack_evidence or evidence_from_messages(messages)
         elif directory is not None:
             evidence[connector.name] = connector.fetch(directory)
         else:
@@ -63,7 +68,8 @@ def generate_rca(
     messages: list[dict[str, Any]],
     evidence_dir: str | Path | None = None,
     client: Any | None = None,
+    slack_evidence: Evidence | None = None,
 ) -> ServiceResult:
-    evidence = gather_evidence(messages, evidence_dir)
+    evidence = gather_evidence(messages, evidence_dir, slack_evidence=slack_evidence)
     run = run_pipeline(incident, evidence, client or build_client())
     return ServiceResult(incident=incident, draft=render_draft(run), run=run)

@@ -26,9 +26,18 @@ flowchart LR
     E --> F["draft .md posted to channel<br/>+ usage ledger entry"]
 ```
 
-- **Slack evidence is live** — the channel history is mapped straight to the
-  pipeline's evidence model (`slack_source.py`), no export step. Both the Web
-  API message shape and the export/fixture shape are accepted.
+- **Slack evidence is live and complete** — channel history **plus every
+  thread's replies** (incident discussion lives in threads) is mapped straight
+  to the pipeline's evidence model (`slack_source.py`), no export step. Both
+  the Web API message shape and the export/fixture shape are accepted.
+  Join/leave noise is filtered; rate limits are retried honoring Retry-After;
+  every live message carries an **archive permalink**, so each timeline entry
+  in the draft is click-to-verify.
+- **Section regeneration** — `/rca root_cause` re-runs with current evidence
+  and returns just that section inline: the "new evidence landed after the
+  draft" loop without re-reviewing the whole document.
+- **Concurrency-safe** — a per-channel in-flight guard stops double-billed
+  duplicate runs; ledger appends take an exclusive lock.
 - **Other sources are drop-in files** — put `tickets.yaml`, `alerts.yaml`,
   `metrics_summary.yaml`, `logs.txt` under `evidence_root/<channel-name>/` and
   the pipeline's own connectors pick them up. Missing files become explicit
@@ -60,6 +69,10 @@ pipeline (same stages, same gap flags, same ledger) — which is what CI runs.
 With the key set, stages run as real tool-use agent loops.
 
 ### Slack app
+
+Create the app in one step: import `slack-app-manifest.yaml` at
+https://api.slack.com/apps → *Create New App → From an app manifest*, install
+to the workspace, then:
 
 ```bash
 pip install -e .[slack,anthropic]

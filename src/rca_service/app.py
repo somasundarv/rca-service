@@ -1,8 +1,9 @@
-"""Slack Bolt app: /rca in an incident channel drafts the postmortem.
+"""Slack Bolt wiring: /rca in an incident channel drafts the postmortem.
 
 Requires the 'slack' extra (pip install -e .[slack]) plus SLACK_BOT_TOKEN and
-SLACK_APP_TOKEN (Socket Mode). Everything Slack-specific lives here; the
-service core stays importable and testable without the SDK.
+SLACK_APP_TOKEN (Socket Mode). All command logic lives in handlers.py, which
+is SDK-free and fully tested; this module only adapts it to Bolt. Import
+`slack-app-manifest.yaml` at api.slack.com to create the app in one step.
 """
 
 from __future__ import annotations
@@ -10,9 +11,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .service import generate_rca
-from .slack_source import fetch_history
-from .usage import record_usage
+from .handlers import handle_rca_command
 
 DEFAULT_LEDGER = Path("usage") / "ledger.jsonl"
 
@@ -27,42 +26,7 @@ def create_app(evidence_root: str | Path | None = None, ledger_path: str | Path 
     @app.command("/rca")
     def handle_rca(ack, command, client, respond):
         ack("Drafting the RCA from this channel's history — a few moments.")
-
-        channel_id = command["channel_id"]
-        channel_name = command.get("channel_name", channel_id)
-        messages = fetch_history(client, channel_id)
-        if not messages:
-            respond("No channel history found — nothing to draft from.")
-            return
-
-        evidence_dir = None
-        if evidence_root is not None:
-            candidate = Path(evidence_root) / channel_name
-            evidence_dir = candidate if candidate.is_dir() else None
-
-        try:
-            result = generate_rca(channel_name, messages, evidence_dir=evidence_dir)
-        except Exception as error:  # surface failure to the requester, never silence it
-            respond(f"RCA generation failed: {error}")
-            raise
-
-        record_usage(
-            ledger_path,
-            workspace=command.get("team_domain", "unknown"),
-            channel=channel_name,
-            requested_by=command.get("user_name", "unknown"),
-            result=result,
-        )
-
-        client.files_upload_v2(
-            channel=channel_id,
-            filename=f"{channel_name}-rca.md",
-            content=result.draft,
-            initial_comment=(
-                f"RCA draft for *{channel_name}* — {result.gap_count} gap(s) flagged. "
-                "Review before publishing."
-            ),
-        )
+        handle_rca_command(client, command, respond, evidence_root, ledger_path)
 
     return app
 
