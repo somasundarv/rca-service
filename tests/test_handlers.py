@@ -61,10 +61,11 @@ def _api_messages():
 
 
 def _replies():
+    # real conversations_replies entries always carry thread_ts
     return {
         "1740000060.000200": [
-            {"ts": "1740000060.000200", "user": "U_PRIYA", "text": "Acking, checking deploys."},
-            {"ts": "1740000120.000250", "user": "U_PRIYA", "text": "Found it: bad timeout in 09:05 deploy."},
+            {"ts": "1740000060.000200", "thread_ts": "1740000060.000200", "user": "U_PRIYA", "text": "Acking, checking deploys."},
+            {"ts": "1740000120.000250", "thread_ts": "1740000060.000200", "user": "U_PRIYA", "text": "Found it: bad timeout in 09:05 deploy."},
         ]
     }
 
@@ -191,3 +192,59 @@ def test_inflight_guard_blocks_concurrent_run(tmp_path):
 
     assert any("already in progress" in r for r in responses_b)
     assert len(slow.uploads) == 1  # first run completed normally
+
+
+class CanvasClient(FakeSlackClient):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.canvases = []
+
+    def conversations_canvases_create(self, **kwargs):
+        self.canvases.append(kwargs)
+
+
+def test_canvas_preferred_file_fallback(tmp_path):
+    canvas_client = CanvasClient()
+    responses = []
+    handle_rca_command(canvas_client, _command(), responses.append, None, tmp_path / "l.jsonl", llm_client=TemplateClient())
+    assert len(canvas_client.canvases) == 1
+    assert canvas_client.canvases[0]["document_content"]["type"] == "markdown"
+    assert canvas_client.uploads == []
+    assert any("canvas" in r for r in responses)
+
+    plain_client = FakeSlackClient()  # no canvas API -> file upload fallback
+    handle_rca_command(plain_client, _command(channel_id="C999"), (lambda _: None), None, tmp_path / "l.jsonl", llm_client=TemplateClient())
+    assert len(plain_client.uploads) == 1
+
+
+def test_heartbeat_reports_message_and_reply_counts(tmp_path):
+    responses = []
+    handle_rca_command(FakeSlackClient(replies=_replies()), _command(), responses.append, None, tmp_path / "l.jsonl", llm_client=TemplateClient())
+    assert any("Pulled 4 messages (1 thread replies)" in r for r in responses)
+
+
+def test_workspace_token_parsing():
+    from rca_service.app import parse_workspace_tokens
+
+    assert parse_workspace_tokens(None) == {}
+    assert parse_workspace_tokens('{"T1": "xoxb-a", "T2": "xoxb-b"}') == {"T1": "xoxb-a", "T2": "xoxb-b"}
+    with pytest.raises(ValueError):
+        parse_workspace_tokens('["not", "a", "map"]')
+
+
+def test_publish_gate_and_promotion(tmp_path):
+    from click.testing import CliRunner
+
+    from rca_service.cli import main as cli_main
+
+    draft = tmp_path / "inc-1-rca.md"
+    draft.write_text("# RCA: inc-1\n\n> **DRAFT — pending human review.** x\n\nBody.\n\n[GAP: logs missing]\n")
+    runner = CliRunner()
+
+    blocked = runner.invoke(cli_main, ["publish", str(draft), "--approved-by", "priya", "--published-dir", str(tmp_path / "pub")])
+    assert blocked.exit_code != 0 and "GAP" in blocked.output
+
+    ok = runner.invoke(cli_main, ["publish", str(draft), "--approved-by", "priya", "--ack-gaps", "--published-dir", str(tmp_path / "pub")])
+    assert ok.exit_code == 0
+    published = (tmp_path / "pub" / "inc-1-rca.md").read_text()
+    assert "approved by priya" in published and "DRAFT" not in published

@@ -58,5 +58,34 @@ def serve() -> None:
     run_app()
 
 
+@main.command()
+@click.argument("draft_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--approved-by", required=True, help="Named reviewer signing off on the draft.")
+@click.option("--ack-gaps", is_flag=True, help="Publish even though the draft still contains [GAP: ...] flags.")
+@click.option("--published-dir", type=click.Path(file_okay=False), default="published", show_default=True)
+def publish(draft_path: str, approved_by: str, ack_gaps: bool, published_dir: str) -> None:
+    """Promote a reviewed draft to the published record (the human review gate).
+
+    Same gate as `rca-generator publish`, surfaced here so draft-to-published
+    is one tool's workflow."""
+    from datetime import datetime, timezone
+
+    text = Path(draft_path).read_text()
+    if "[GAP:" in text and not ack_gaps:
+        raise click.ClickException(
+            "Draft still contains [GAP: ...] flags. Resolve them or pass --ack-gaps."
+        )
+
+    lines = [line for line in text.splitlines() if not line.startswith("> **DRAFT")]
+    approved = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    body = "\n".join(lines).rstrip() + f"\n\n---\n_Reviewed and approved by {approved_by} on {approved}._\n"
+
+    out_dir = Path(published_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / Path(draft_path).name
+    out_path.write_text(body)
+    click.echo(f"Published to {out_path} (approved by {approved_by})")
+
+
 if __name__ == "__main__":
     main()

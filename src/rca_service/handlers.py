@@ -38,6 +38,27 @@ def _summary_comment(result: ServiceResult) -> str:
     )
 
 
+def _deliver_draft(
+    client: Any, channel_id: str, channel_name: str, result: ServiceResult, respond: Callable[[str], Any]
+) -> None:
+    """Prefer a channel Canvas (renders natively in Slack); fall back to a
+    markdown file upload when the workspace/token can't create canvases."""
+    comment = _summary_comment(result)
+    try:
+        client.conversations_canvases_create(
+            channel_id=channel_id,
+            document_content={"type": "markdown", "markdown": result.draft},
+        )
+        respond(comment + "\nDraft added as this channel's canvas.")
+    except Exception:
+        client.files_upload_v2(
+            channel=channel_id,
+            filename=f"{channel_name}-rca.md",
+            content=result.draft,
+            initial_comment=comment,
+        )
+
+
 def handle_rca_command(
     client: Any,
     command: dict[str, Any],
@@ -64,6 +85,13 @@ def handle_rca_command(
         if not messages:
             respond("No channel history found — nothing to draft from.")
             return
+        # Heartbeat: generation takes minutes with a real model; the requester
+        # should know the run is alive and what it's working with.
+        replies = sum(1 for m in messages if m.get("thread_ts") and m.get("thread_ts") != m.get("ts"))
+        respond(
+            f"Pulled {len(messages)} messages ({replies} thread replies). "
+            f"Generating the {'full draft' if not section else section + ' section'} — a few minutes with a live model."
+        )
 
         evidence_dir = None
         if evidence_root is not None:
@@ -97,12 +125,7 @@ def handle_rca_command(
             picked = result.run.section(section)
             respond(f"*{picked.stage.title}* (regenerated with current evidence)\n\n{picked.text}")
         else:
-            client.files_upload_v2(
-                channel=channel_id,
-                filename=f"{channel_name}-rca.md",
-                content=result.draft,
-                initial_comment=_summary_comment(result),
-            )
+            _deliver_draft(client, channel_id, channel_name, result, respond)
     finally:
         with _inflight_lock:
             _inflight.discard(channel_id)
