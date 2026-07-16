@@ -35,7 +35,11 @@ def test_channel_only_run_flags_missing_sources():
 def test_gather_evidence_prefers_live_channel_over_files():
     evidence = gather_evidence(_messages(), FIXTURE)
 
-    assert set(evidence) == {"slack", "jira", "monitoring", "logs"}
+    # every registered connector present, however many the pipeline grows to
+    from rca_generator.connectors import REGISTRY
+
+    assert set(evidence) == {c.name for c in REGISTRY}
+    assert {"slack", "jira", "monitoring", "logs", "runbooks"} <= set(evidence)
     assert evidence["slack"].available
     assert "@priya" in evidence["slack"].context  # from messages, not slack_thread.json
     assert evidence["jira"].available  # from fixture files

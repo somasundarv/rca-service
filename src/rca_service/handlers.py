@@ -4,10 +4,10 @@
 in-flight guard, evidence fetch, generation, metering, delivery, failure
 reporting — lives here.
 
-`/rca` drafts the full RCA. `/rca <section>` (problem_statement, timeline,
-root_cause, action_items, executive_summary) still runs the full pipeline —
-later sections depend on earlier ones — but delivers just that section, for
-the "regenerate root cause after new evidence landed" loop.
+`/rca` drafts the full RCA. `/rca <section>` (any pipeline stage name, e.g.
+root_cause or runbook_updates) still runs the full pipeline — later sections
+depend on earlier ones — but delivers just that section, for the "regenerate
+root cause after new evidence landed" loop.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
+from rca_generator.stages import STAGES
+
 from .service import ServiceResult, generate_rca
 from .slack_source import evidence_from_messages, fetch_history
 from .usage import record_usage
@@ -23,7 +25,9 @@ from .usage import record_usage
 _inflight: set[str] = set()
 _inflight_lock = threading.Lock()
 
-SECTIONS = ("problem_statement", "timeline", "root_cause", "action_items", "executive_summary")
+# Derived from the pipeline so new stages (e.g. runbook_updates) are
+# addressable via `/rca <section>` without touching this service.
+SECTIONS = tuple(stage.name for stage in STAGES)
 
 
 def _summary_comment(result: ServiceResult) -> str:
