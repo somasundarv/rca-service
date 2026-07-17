@@ -43,11 +43,11 @@ def demo(channel_dir: str, incident_name: str | None, drafts_dir: str, ledger: s
     draft_path = out_dir / f"{incident_name}-rca.md"
     draft_path.write_text(result.draft + "\n")
 
-    click.echo(f"Draft written to {draft_path}")
+    click.echo(f"Draft written to {draft_path.resolve()}")
     click.echo(
         f"Gaps flagged: {result.gap_count} | tokens: {entry['input_tokens']} in / {entry['output_tokens']} out"
     )
-    click.echo(f"Usage recorded in {ledger}")
+    click.echo(f"Usage recorded in {Path(ledger).resolve()}")
 
 
 @main.command()

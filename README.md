@@ -59,9 +59,9 @@ rca-service demo --channel-dir fixtures/inc-checkout-errors
 ```
 
 ```
-Draft written to drafts/inc-checkout-errors-rca.md
-Gaps flagged: 0 | tokens: 4220 in / 177 out
-Usage recorded in usage/ledger.jsonl
+Draft written to /home/you/rca-service/drafts/inc-checkout-errors-rca.md
+Gaps flagged: 0 | tokens: 5348 in / 209 out
+Usage recorded in /home/you/rca-service/usage/ledger.jsonl
 ```
 
 Without `ANTHROPIC_API_KEY` a deterministic template client runs the identical
